@@ -15,7 +15,7 @@ class JobService : Service() {
     @Volatile var text = "⏳ Ready"
     @Volatile var pending = 0
     @Volatile private var generation = 0
-    @Volatile private var proc: Process? = null
+    @Volatile private var proc: java.lang.Process? = null
     fun cancel() { generation++; YoutubeDL.getInstance().destroyProcessById("job"); proc?.destroy() }
   }
   private val worker = Executors.newSingleThreadExecutor()
