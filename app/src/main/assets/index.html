@@ -1,51 +1,50 @@
-<!doctype html><html dir="ltr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<!doctype html><html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
-*{box-sizing:border-box}html,body{height:100%;margin:0}body{display:flex;flex-direction:column;background:#0b1220;color:#F9FAFB;font:15px sans-serif}
-header{background:#0F172A;padding:12px 16px;font-size:20px;font-weight:bold}small{font-size:11px;color:#6B7280;font-weight:normal}
-#body{flex:1;display:flex;gap:8px;padding:8px;min-height:0}
-nav{background:#1F2937;border-radius:10px;width:190px;overflow:auto;padding:6px;flex:none}
-main{background:#111827;border-radius:10px;flex:1;overflow:auto;padding:14px;min-width:0}
-button,input,select,textarea{font:inherit;color:inherit;background:#1F2937;border:1px solid #374151;border-radius:8px;padding:10px}
-button{background:#1f6aa5;border:0}nav button{display:block;width:100%;background:none;text-align:left;white-space:nowrap}nav .on{background:#1f6aa5}
-textarea,input:not([type]),select,.big{width:100%;margin:5px 0}label{display:block;margin:9px 0}progress{width:100%}#st{word-break:break-word}
-#pick{position:fixed;inset:0;background:#111827;overflow:auto;padding:12px;display:none}#pick button{margin:3px}#pick .row{display:block;width:100%;text-align:left;background:#1F2937}
-@media(max-width:600px){#body{flex-direction:column}nav{width:100%;display:flex}nav button{width:auto}}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}html,body{margin:0;min-height:100%}
+body{background:linear-gradient(160deg,#1e1b4b,#0f0a1f 60%);background-attachment:fixed;color:#f5f3ff;font:15px sans-serif;text-align:center;min-height:100vh}
+#wrap{max-width:540px;margin:auto;padding:18px}h1{font-size:22px;margin:8px}h1+img,header img{width:64px;height:64px;border-radius:18px}
+.card{background:#ffffff0f;border:1px solid #ffffff1a;border-radius:24px;padding:18px;margin:14px 0}
+button,textarea{font:inherit;color:inherit;border:0;border-radius:14px}button{background:#ffffff14;padding:10px 16px;margin:4px}
+button.on,#go{background:linear-gradient(90deg,#8b5cf6,#ec4899);font-weight:bold}#go{width:100%;margin:12px 0 0;padding:15px;font-size:17px}
+textarea{width:100%;background:#00000050;padding:12px;text-align:center}.lbl{font-size:12px;color:#c4b5fd;margin:12px 0 4px}
+progress{width:100%;height:10px;accent-color:#ec4899}#st{word-break:break-word;margin:8px}
+.sheet{background:#0009;display:flex;flex-direction:column;justify-content:flex-end;height:100vh}
+.sheet #wrap{width:100%;max-height:92vh;overflow:auto;background:#1b1436;border-radius:28px 28px 0 0}
+.sheet header,.sheet #nav,.sheet #status,.sheet textarea{display:none}
+#pick{position:fixed;inset:0;background:#140f29;overflow:auto;padding:14px;display:none}#pick .row{display:block;width:100%;text-align:start}
 </style>
-<header>🎬 Media Tools <small>يدعم الأسماء العربية</small></header>
-<div id="body"><nav id="nav"></nav><main><div id="page"></div>
-<button class="big" id="go">▶ Start</button><button id="stop">Cancel</button>
-<progress id="bar" max="100" value="0"></progress><div id="st">⏳ Ready</div></main></div><div id="pick"></div>
+<body><div id="wrap"><header><img src="icon.png"><h1>Media Tools</h1></header><div id="nav"></div>
+<div class="card" id="page"></div>
+<div class="card" id="status"><progress id="bar" max="100" value="0"></progress><div id="st"></div><button onclick="App.cancel()">✖ إلغاء</button></div></div><div id="pick"></div>
 <script>
-const $=i=>document.getElementById(i), R=App.root();
-const opt=(id,a)=>`<select id="${id}">${a.map(x=>`<option>${x}</option>`).join('')}</select>`;
-const AUDIO=['mp3','m4a','flac','wav','opus'];
-const P=[['⬇ Video / Audio','video'],['🎧 YT Music','music'],['🔄 Convert','convert']];
-let cur,files=[];
-function show(i){cur=P[i][1];files=[];
- let h=`<h3>${P[i][0]}</h3>`;
- if(cur=='convert')h+='<button class="big" onclick="browse()">📂 Choose Files</button><div id="fl">No files selected</div>Convert to'+opt('format',['mp3','m4a','flac','wav','ogg','opus','mp4','mkv','webm','mov','gif','jpg','png','webp']);
- else h+='<textarea id="links" rows="4" placeholder="YouTube, TikTok, Instagram… (رابط في كل سطر)"></textarea>'
-  +(cur=='video'?'Type'+opt('kind',['video','audio'])+'<div id="vq">Quality'+opt('quality',['best',2160,1440,1080,720,480,360])+'</div>':'')
-  +'<div id="af">Audio format'+opt('format',AUDIO)+'</div><label><input type="checkbox" id="playlist"> 📋 Playlist / Album</label><button onclick="send({op:\'update\'})">↻ Update yt-dlp</button>';
- $('page').innerHTML=h;
- if(cur=='video'){const f=()=>{$('af').hidden=$('kind').value!='audio';$('vq').hidden=!$('af').hidden};$('kind').onchange=f;f()}
- [...$('nav').children].forEach((b,n)=>b.className=n==i?'on':'')}
-P.forEach((p,i)=>{const b=document.createElement('button');b.textContent=p[0];b.onclick=()=>show(i);$('nav').append(b)});
+const $=i=>document.getElementById(i),R=App.root(),URL0=App.shared();
+let cur='video',files=[],v={};
+const chips=(id,title,list,def)=>{v[id]=def??list[0][0];return `<div id="c_${id}"><div class="lbl">${title}</div>`+list.map(([k,t])=>`<button data-c="${id}" data-v="${k}" class="${k==v[id]?'on':''}">${t}</button>`).join('')+'</div>'};
+const same=a=>a.map(x=>[x,String(x).toUpperCase()]);
+const toggle=()=>{if($('c_quality')){$('c_quality').hidden=v.kind=='audio';$('c_format').hidden=v.kind!='audio'}};
+document.addEventListener('click',e=>{const b=e.target.closest('[data-c]');if(!b)return;const id=b.dataset.c;v[id]=b.dataset.v;
+ document.querySelectorAll(`[data-c="${id}"]`).forEach(x=>x.classList.toggle('on',x==b));toggle()});
+function site(u){return [['music.youtube','🎧 YouTube Music'],['youtu','▶️ YouTube'],['tiktok','🎵 TikTok'],['instagram','📸 Instagram'],['facebook','📘 Facebook'],['fb.watch','📘 Facebook'],['soundcloud','☁️ SoundCloud'],['twitter.com','🐦 X'],['//x.com','🐦 X']].find(s=>u.includes(s[0]))?.[1]||'🔗 رابط'}
+function show(tab){cur=tab;files=[];v={};let h='';
+ if(tab=='convert')h='<button onclick="browse()">📂 اختيار الملفات</button><div id="fl" class="lbl">لم يتم اختيار ملفات</div>'+chips('format','تحويل إلى',same(['mp3','m4a','flac','wav','ogg','opus','mp4','mkv','webm','mov','gif','jpg','png','webp']));
+ else{const music=/music\.youtube|soundcloud/.test(URL0);
+  h=(URL0?`<h1>${site(URL0)}</h1>`:'')+'<textarea id="links" rows="3" placeholder="الصق الرابط هنا"></textarea>'
+  +chips('kind','النوع',[['video','🎬 فيديو'],['audio','🎵 صوت']],music?'audio':'video')
+  +chips('quality','الجودة',[['best','الأفضل'],[1080,'1080p'],[720,'720p'],[480,'480p'],[360,'360p']])
+  +chips('format','الصيغة',same(['mp3','m4a','opus','flac','wav']))
+  +(!URL0||/list=|playlist|\/sets\//.test(URL0)?chips('playlist','التحميل',[['','عنصر واحد'],['1','📋 القائمة كلها']],/\/playlist|\/sets\//.test(URL0)?'1':''):'')}
+ $('page').innerHTML=h+`<button id="go" onclick="go()">${tab=='convert'?'🔄 تحويل':'⬇ تحميل'}</button>`+(URL0?'<button onclick="App.close()">إلغاء</button>':'<button onclick="App.start(\'{&quot;op&quot;:&quot;update&quot;}\')">↻ تحديث yt-dlp</button>');
+ if($('links'))$('links').value=URL0;toggle();
+ document.querySelectorAll('#nav button').forEach(b=>b.className=b.id==tab?'on':'')}
+function go(){App.start(JSON.stringify({...v,op:cur,playlist:!!v.playlist,files,links:$('links')?.value}));if(URL0)App.close()}
 function browse(path=R){const box=$('pick');box.style.display='block';box.innerHTML='';
  const add=(t,f,c)=>{const b=document.createElement('button');b.textContent=t;b.onclick=f;b.className=c||'';box.append(b);return b};
- add('✔ تم',()=>{box.style.display='none';$('fl').textContent=files.length?files.map(f=>f.split('/').pop()).join('، '):'No files selected'});
+ add('✔ تم',()=>{box.style.display='none';$('fl').textContent=files.length?files.map(f=>f.split('/').pop()).join('، '):'لم يتم اختيار ملفات'},'on');
  if(path!=R)add('⬆',()=>browse(path.slice(0,path.lastIndexOf('/'))));
- box.append(document.createTextNode(path));
- JSON.parse(App.ls(path)).forEach(e=>{
-  const b=add((e.d?'📁 ':files.includes(e.p)?'✅ ':'▫ ')+e.n,()=>{if(e.d)return browse(e.p);
-   files=files.includes(e.p)?files.filter(x=>x!=e.p):[...files,e.p];b.textContent=(files.includes(e.p)?'✅ ':'▫ ')+e.n},'row')})}
-const send=j=>App.start(JSON.stringify(j));
-$('go').onclick=()=>{const j={op:cur,files};
- document.querySelectorAll('#page select,#page textarea,#page input').forEach(e=>j[e.id]=e.type=='checkbox'?e.checked:e.value);
- if(cur=='music')j.kind='audio';
- send(j)};
-$('stop').onclick=()=>App.cancel();
-setInterval(()=>{const s=JSON.parse(App.state());$('bar').value=s.p;$('st').textContent=s.t+(s.n>1?` (+${s.n-1} في الانتظار)`:'');
- if(s.url){$('pick').style.display='none';show(s.url.includes('music.youtube')?1:0);$('links').value=s.url}},500);
-show(0);
-</script></html>
+ JSON.parse(App.ls(path)).forEach(e=>{const label=()=>(e.d?'📁 ':files.includes(e.p)?'✅ ':'▫ ')+e.n;
+  const b=add(label(),()=>{if(e.d)return browse(e.p);files=files.includes(e.p)?files.filter(x=>x!=e.p):[...files,e.p];b.textContent=label()},'row')})}
+[['video','⬇ فيديو / صوت'],['convert','🔄 تحويل']].forEach(([id,t])=>{const b=document.createElement('button');b.id=id;b.textContent=t;b.onclick=()=>show(id);$('nav').append(b)});
+if(URL0){document.body.className='sheet';document.body.onclick=e=>{if(e.target==document.body)App.close()}}
+else setInterval(()=>{const s=JSON.parse(App.state());$('bar').value=s.p;$('st').textContent=s.t+(s.n>1?` (+${s.n-1} في الانتظار)`:'')},500);
+show('video');
+</script></body></html>
