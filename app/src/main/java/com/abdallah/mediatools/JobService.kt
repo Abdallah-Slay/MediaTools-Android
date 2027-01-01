@@ -89,16 +89,23 @@ class JobService : Service() {
       }
     }
     when (j.getString("op")) {
-      "update" -> { say(0, "⏳ تحديث yt-dlp…", true); YoutubeDL.getInstance().updateYoutubeDL(application) }
+      "update" -> update(true)
       "convert" -> {
         val a = j.getJSONArray("files")
         if (a.length() == 0) throw Exception("اختر ملفات أولاً")
         each(List(a.length()) { a.getString(it) }) { convert(File(it), j.getString("format")) }
       }
       else -> {
+        update(false)
         val links = Regex("https?://\\S+").findAll(j.getString("links")).map { it.value }.toList()
         if (links.isEmpty()) throw Exception("ضع رابطاً")
-        each(links) { download(j, it) }
+        each(links) {
+          try { download(j, it) }
+          catch (e: Exception) {
+            if (gen != generation || e.message?.contains("403") != true) throw e
+            update(true); download(j, it)
+          }
+        }
       }
     }
     if (failed > 0) throw Exception("فشل $failed: ${error.takeLast(250)}")
@@ -124,8 +131,37 @@ class JobService : Service() {
       r.addOption("-S", "res,vcodec:h264,acodec:m4a")
       r.addOption("--merge-output-format", "mp4")
     }
-    try { YoutubeDL.getInstance().execute(r, "job") { p, _, line -> say(p.toInt().coerceIn(0, 100), line) } }
+    r.addOption("--retries", "10"); r.addOption("--fragment-retries", "10")
+    val percent = Regex("""^\[download\]\s+([\d.]+)%""")
+    val playlist = Regex("""Downloading item (\d+) of (\d+)""")
+    val formats = Regex("""Downloading \d+ format\(s\): (\S+)""")
+    var item = 0; var items = 1; var streams = 1; var stream = 0; var frac = 0f; var label = "⏳ جاري التجهيز…"
+    say(0, label, true)
+    try { YoutubeDL.getInstance().execute(r, "job") { _, _, line ->
+      playlist.find(line)?.let { item = it.groupValues[1].toInt() - 1; items = it.groupValues[2].toInt(); stream = 0; frac = 0f }
+      formats.find(line)?.let { streams = it.groupValues[1].split("+").size; stream = 0; frac = 0f }
+      if (line.startsWith("[download] Destination:")) { stream++; label = "⬇ جاري التحميل" }
+      percent.find(line)?.let {
+        val done = (maxOf(stream, 1) - 1 + it.groupValues[1].toFloat() / 100) / streams
+        frac = maxOf(frac, minOf(done, 1f) * 0.9f)
+      }
+      if (listOf("[Merger]", "[ExtractAudio]", "[Metadata]", "[EmbedThumbnail]", "[ThumbnailsConvertor]").any { line.startsWith(it) }) {
+        frac = maxOf(frac, 0.95f); label = "⚙ جاري المعالجة"
+      }
+      val total = ((item + frac) / items * 100).toInt().coerceIn(0, 99)
+      say(total, "$label  $total%" + if (items > 1) "  (${item + 1}/$items)" else "")
+    } }
     finally { dir.listFiles()?.filter { it.lastModified() >= started - 2000 }?.forEach { scan(it) } }
+  }
+
+  private fun update(force: Boolean) {
+    val prefs = getSharedPreferences("mt", MODE_PRIVATE)
+    if (!force && System.currentTimeMillis() - prefs.getLong("updated", 0) < 86_400_000L) return
+    say(0, "⏳ تحديث yt-dlp…", true)
+    try {
+      YoutubeDL.getInstance().updateYoutubeDL(application, YoutubeDL.UpdateChannel.NIGHTLY)
+      prefs.edit().putLong("updated", System.currentTimeMillis()).apply()
+    } catch (e: Exception) { say(0, "⚠ تعذر تحديث yt-dlp", true) }
   }
 
   private fun convert(src: File, f: String) {
